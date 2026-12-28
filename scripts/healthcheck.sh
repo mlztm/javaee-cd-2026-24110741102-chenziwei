@@ -36,14 +36,19 @@ for p in "/" "/login" "/health"; do
   if [ "$c" = "200" ] || [ "$c" = "302" ]; then ok "GET $p" "HTTP $c"; else bad "GET $p" "HTTP $c"; fi
 done
 
-echo "== 4/5 登录与受保护页面 =="
+echo "== 4/5 登录与受保护页面（含 CSRF 令牌）=="
 JAR=$(mktemp)
-curl -s -c "$JAR" -b "$JAR" -o /dev/null "$BASE/login"
-curl -s -c "$JAR" -b "$JAR" -o /dev/null -d 'username=teacher&password=123456' "$BASE/login"
+LOGIN_HTML=$(curl -s -c "$JAR" -b "$JAR" "$BASE/login")
+# CSRF（NFR-03）：登录 POST 必须携带会话令牌，先从登录页隐藏字段取出
+TOKEN=$(printf '%s' "$LOGIN_HTML" | sed -n 's/.*name="csrfToken" value="\([^"]*\)".*/\1/p' | head -n 1)
+if [ -n "$TOKEN" ]; then ok "GET /login CSRF 令牌" "${#TOKEN} 位"; else bad "GET /login CSRF 令牌" "登录页未取到 csrfToken"; fi
+curl -s -c "$JAR" -b "$JAR" -o /dev/null --data-urlencode 'username=teacher' --data-urlencode 'password=123456' --data-urlencode "csrfToken=$TOKEN" "$BASE/login"
 for p in "/equipment/list" "/borrow/list" "/borrow/apply"; do
   c=$(curl -s -c "$JAR" -b "$JAR" -o /dev/null -w '%{http_code}' -m 10 "$BASE$p")
   if [ "$c" = "200" ]; then ok "teacher GET $p" "HTTP $c"; else bad "teacher GET $p" "HTTP $c"; fi
 done
+c=$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' -m 10 -X POST -d 'action=approve&id=1' "$BASE/approval")
+if [ "$c" = "403" ]; then ok "无令牌 POST 被拒" "HTTP $c"; else bad "无令牌 POST 被拒" "HTTP $c（期望 403）"; fi
 
 echo "== 5/5 未登录拦截 =="
 c=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$BASE/equipment/list")
