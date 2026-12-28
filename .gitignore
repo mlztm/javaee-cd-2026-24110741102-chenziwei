@@ -30,6 +30,7 @@ data/
 *.trace.db
 tomcat-base*/
 runtime/
+.smarttomcat/
 
 # 个人工作区数据
 .workbuddy/
