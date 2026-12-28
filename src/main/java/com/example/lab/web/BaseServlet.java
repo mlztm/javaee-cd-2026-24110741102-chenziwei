@@ -74,6 +74,10 @@ public abstract class BaseServlet extends HttpServlet {
         java.util.Enumeration<String> names = req.getParameterNames();
         while (names.hasMoreElements()) {
             String n = names.nextElement();
+            // CSRF 令牌只用于校验，不回显到页面模型
+            if ("csrfToken".equals(n)) {
+                continue;
+            }
             map.put(n, req.getParameter(n));
         }
         return map;
