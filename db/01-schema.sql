@@ -6,6 +6,7 @@ CREATE DATABASE IF NOT EXISTS lab_equipment
 
 USE lab_equipment;
 
+DROP TABLE IF EXISTS tb_notification;
 DROP TABLE IF EXISTS tb_operation_log;
 DROP TABLE IF EXISTS tb_borrow_request;
 DROP TABLE IF EXISTS tb_equipment;
@@ -53,7 +54,7 @@ CREATE TABLE tb_borrow_request (
     expected_borrow_date DATE         NOT NULL,
     expected_return_date DATE         NOT NULL,
     status               VARCHAR(20)  NOT NULL
-                         COMMENT 'PENDING/APPROVED/REJECTED/BORROWED/RETURNED/CANCELLED',
+                         COMMENT 'PENDING/APPROVED/REJECTED/BORROWED/OVERDUE/RETURNED/CANCELLED',
     approver             VARCHAR(30)  DEFAULT NULL,
     approval_comment     VARCHAR(300) DEFAULT NULL,
     applied_at           DATETIME     NOT NULL,
@@ -78,3 +79,19 @@ CREATE TABLE tb_operation_log (
     PRIMARY KEY (id),
     KEY idx_log_time (create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作日志';
+
+CREATE TABLE tb_notification (
+    id          BIGINT       NOT NULL AUTO_INCREMENT,
+    user_id     BIGINT       NOT NULL COMMENT '接收人（借用申请人）用户ID',
+    request_id  BIGINT       NOT NULL COMMENT '关联借用申请ID',
+    type        VARCHAR(20)  NOT NULL COMMENT 'DUE_SOON 到期前提醒 / OVERDUE 逾期提醒',
+    message     VARCHAR(300) NOT NULL COMMENT '提醒内容',
+    is_read     TINYINT      NOT NULL DEFAULT 0 COMMENT '0 未读 / 1 已读',
+    create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_time   DATETIME     DEFAULT NULL COMMENT '标记已读时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_notification_request_type (request_id, type),
+    KEY idx_notification_user (user_id, is_read),
+    CONSTRAINT fk_notification_request FOREIGN KEY (request_id)
+        REFERENCES tb_borrow_request (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='站内到期/逾期提醒';
