@@ -68,6 +68,7 @@
                         <c:choose>
                             <c:when test="${e.status != 'UNDER_REPAIR'}">
                                 <form method="post" action="${pageContext.request.contextPath}/equipment/admin" style="display:inline">
+                                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                     <input type="hidden" name="action" value="repair">
                                     <input type="hidden" name="id" value="${e.id}">
                                     <button class="mini danger" type="submit">送修</button>
@@ -75,6 +76,7 @@
                             </c:when>
                             <c:otherwise>
                                 <form method="post" action="${pageContext.request.contextPath}/equipment/admin" style="display:inline">
+                                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                     <input type="hidden" name="action" value="restore">
                                     <input type="hidden" name="id" value="${e.id}">
                                     <button class="mini" type="submit">恢复可借</button>
@@ -92,6 +94,7 @@
     <div class="card">
         <h2 id="formTitle">新增设备</h2>
         <form id="eqForm" method="post" action="${pageContext.request.contextPath}/equipment/admin">
+            <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
             <input type="hidden" id="eqId" name="id" value="">
             <input type="hidden" id="eqAction" name="action" value="create">
             <div class="grid">

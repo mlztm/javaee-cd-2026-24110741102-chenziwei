@@ -60,6 +60,7 @@
                         <c:choose>
                             <c:when test="${u.enabled}">
                                 <form method="post" action="${pageContext.request.contextPath}/user/admin" style="display:inline">
+                                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                     <input type="hidden" name="action" value="disable">
                                     <input type="hidden" name="id" value="${u.id}">
                                     <button class="mini danger" type="submit">停用</button>
@@ -67,6 +68,7 @@
                             </c:when>
                             <c:otherwise>
                                 <form method="post" action="${pageContext.request.contextPath}/user/admin" style="display:inline">
+                                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                     <input type="hidden" name="action" value="enable">
                                     <input type="hidden" name="id" value="${u.id}">
                                     <button class="mini" type="submit">启用</button>
@@ -74,6 +76,7 @@
                             </c:otherwise>
                         </c:choose>
                         <form method="post" action="${pageContext.request.contextPath}/user/admin" style="display:inline">
+                            <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                             <input type="hidden" name="action" value="resetpwd">
                             <input type="hidden" name="id" value="${u.id}">
                             <input type="password" name="password" class="mini-input" placeholder="新口令（≥6 位）"
@@ -91,6 +94,7 @@
     <div class="card">
         <h2>新增账号</h2>
         <form method="post" action="${pageContext.request.contextPath}/user/admin">
+            <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
             <input type="hidden" name="action" value="create">
             <div class="grid">
                 <div class="field">
