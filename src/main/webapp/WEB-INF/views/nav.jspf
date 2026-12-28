@@ -1,9 +1,9 @@
 <%@ page pageEncoding="UTF-8" %>
 <%--
   公共顶部导航。静态包含（<%@ include %>）到各页面，包含前请先用 c:set 设好 activeMenu：
-  equipment | borrow | equipManage | userManage | logs
+  equipment | borrow | equipManage | userManage | logs | stats
   角色判断直接用登录用户 role 与枚举名比较：设备台账/用户管理仅管理员，
-  操作日志管理员与教师可见（与后端 Servlet 的角色校验一致，页面隐藏只是体验，不是权限）。
+  操作日志与统计报表管理员与教师可见（与后端 Servlet 的角色校验一致，页面隐藏只是体验，不是权限）。
 --%>
 <div class="menu">
     <a class="${activeMenu == 'equipment' ? 'active' : ''}"
@@ -19,5 +19,7 @@
     <c:if test="${sessionScope.loginUser.role == 'ADMIN' or sessionScope.loginUser.role == 'TEACHER'}">
         <a class="${activeMenu == 'logs' ? 'active' : ''}"
            href="${pageContext.request.contextPath}/log/list">操作日志</a>
+        <a class="${activeMenu == 'stats' ? 'active' : ''}"
+           href="${pageContext.request.contextPath}/stats">统计报表</a>
     </c:if>
 </div>
