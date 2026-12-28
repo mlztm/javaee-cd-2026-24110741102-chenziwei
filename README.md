@@ -24,6 +24,7 @@
 7. 审批/归还与操作日志写入在同一数据库事务内完成；设备表使用 `version` 乐观锁防止并发超借。
 8. 同一申请人对同一设备不得存在时间段重叠的有效申请（`PENDING` / `APPROVED` / `BORROWED`），按闭区间判断（首尾日期相同也算重叠）；提交申请时锁申请人行，同一申请人并发提交的重叠申请只会成功一笔。
 9. 申请人只能撤回本人「待审批」状态的申请；撤回后状态为「已撤回」（`CANCELLED`），不可再被审批，不影响库存。
+10. 借用到期前 2 天（含当天）生成站内到期提醒；到期未还（应还日期早于当天）由定时扫描自动标记为「已逾期」（`OVERDUE`），列表红色突出、可按「已逾期」筛选并显示逾期天数；逾期申请仍可归还入库，归还日志注明逾期天数。
 
 ### 当前实现状态
 
@@ -39,7 +40,8 @@
 | 操作日志查询 | 已实现 | 申请页显示最近 6 条；`/log/list` 按动作、操作人、日期范围分页查询（管理员 / 教师） |
 | 设备台账管理 | 已实现 | `/equipment/manage`：新增、编辑（总库存不得小于占用）、送修 / 恢复可借（仅管理员） |
 | 用户管理 | 已实现 | `/user/manage`：新增账号、停用 / 启用、重置口令（仅管理员；不能停用自己或最后一个管理员） |
-| 统计报表 / 逾期提醒 | 规划中 | 扩展项，见需求文档 FR-21、FR-24 |
+| 到期提醒与逾期标记 | 已实现 | 定时任务每 10 分钟扫描（启动后约 5 秒首次）+ 教师/管理员手动触发 `/reminder/scan`：到期前 2 天生成站内提醒（`/notification/read` 标为已读）；到期未还自动转「已逾期」，列表红色行、逾期天数与「已逾期」筛选，统计条给出逾期/即将到期数量，逾期仍可归还入库（FR-21） |
+| 统计报表 | 规划中 | 扩展项，见需求文档 FR-24 |
 | 健康检查 `/health` | 已实现 | 启动自检 + 配置来源 + 构建时间戳 + 表检查 |
 
 ## 2. 技术选型摘要
@@ -49,7 +51,7 @@
 | 运行环境 | JDK 8 + Tomcat 9（Servlet 4.0，`javax.*`） | 课程技术基线为 Java EE 8；Tomcat 9 是最后一代 `javax.*` 容器，避免 Jakarta EE 9 包名迁移带来的无关复杂度 |
 | 视图层 | JSP 2.3 + JSTL 1.2 + EL | 与 Servlet 容器天然集成，服务端渲染便于表单回显与权限控制，无需额外前端构建链 |
 | 控制层 | 原生 Servlet + 前端控制器基类 `BaseServlet` | 统一登录校验、编码、异常分流；不引入额外框架，结构透明，便于答辩讲清调用链 |
-| 业务层 | `service` 包（`BorrowService` / `AuthService` / `EquipmentService` / `UserService` / `LogService`） | 业务规则、权限校验与事务边界集中在 Service，DAO 只做数据访问 |
+| 业务层 | `service` 包（`BorrowService` / `AuthService` / `EquipmentService` / `UserService` / `LogService` / `ReminderService`） | 业务规则、权限校验与事务边界集中在 Service，DAO 只做数据访问 |
 | 持久层 | 轻量 `JdbcTemplate` + `PreparedStatement` | 课程设计规模下避免 ORM 隐式行为；SQL 全部可见可控，便于讲清索引与事务 |
 | 数据库 | MySQL 8（InnoDB，utf8mb4） | 支持事务与行锁，课程与企业均常用 |
 | 构建 / 部署 | Maven（WAR）+ Docker 多阶段镜像 + docker-compose | 一键构建、一键起整套环境；数据库参数全部外置 |
@@ -83,10 +85,10 @@
     ├── java/com/example/lab/
     │   ├── model/                # 实体与枚举：Equipment、BorrowRequest、User、OperationLog、状态枚举
     │   ├── dao/                  # JdbcTemplate、DBUtil、各实体 DAO
-    │   ├── service/              # BorrowService、AuthService、EquipmentService、UserService、LogService、PasswordDigest
+    │   ├── service/              # BorrowService、AuthService、EquipmentService、UserService、LogService、ReminderService、PasswordDigest
     │   ├── filter/               # EncodingFilter（统一 UTF-8）
-    │   ├── listener/             # StartupCheckListener（启动自检）
-    │   └── web/                  # BaseServlet 与各 Servlet（登录、设备、台账、用户、申请、撤回、审批、日志、健康检查）
+    │   ├── listener/             # StartupCheckListener（启动自检）、ReminderSchedulerListener（到期扫描定时任务）
+    │   └── web/                  # BaseServlet 与各 Servlet（登录、设备、台账、用户、申请、撤回、审批、提醒、日志、健康检查）
     ├── resources/
     │   └── build.properties      # Maven 过滤生成构建时间戳
     └── webapp/
@@ -154,6 +156,8 @@ Docker 方式（`cp .env.example .env` 后 `docker compose up -d --build`）及�
 | `admin` | `admin123` | 管理员 |
 
 > 以上为课程演示用预置账号，仅用于本地与答辩演示环境；真实部署应修改口令（见安全自查表）。
+
+**FR-21 到期提醒演示提示**：用 `student` 借一台设备，`teacher` 批准并「确认借出」后，把该申请在 `tb_borrow_request` 中的 `expected_return_date` 改为明天（2 天内）即会在下次扫描时生成到期提醒；改为昨天（同时把 `expected_borrow_date` 改到更早）后，用 `admin`/`teacher` 在「借用申请」页点「立即执行到期扫描」（或等定时任务 / 重启应用），即可看到「已逾期」红色标记、逾期天数、站内提醒与「已逾期」筛选；逾期申请仍可点「归还入库」。
 
 ## 5. 文档与过程记录
 

@@ -44,7 +44,7 @@ mysql -uroot -p --default-character-set=utf8mb4 < db/01-schema.sql
 mysql -uroot -p --default-character-set=utf8mb4 < db/02-data.sql
 ```
 
-验证（应看到 4 张表、4 个用户、6 台设备）：
+验证（应看到 5 张表、4 个用户、6 台设备）：
 
 ```bash
 mysql -uroot -p -e "USE lab_equipment; SHOW TABLES; SELECT COUNT(*) FROM tb_equipment;"
@@ -217,7 +217,7 @@ Copy-Item conf\lab.properties.example conf\lab.properties
 | `configSource` | 这个进程实际读的是哪份配置（`file:...` / `environment` / `system-property` / `default(H2)`） |
 | `build` | WAR 构建时间戳，确认线上跑的是不是最近这次构建 |
 | `startedAt` / `uptime` | 是否刚重启过；重启后仍 UP 才算"能自愈" |
-| `checks[]` | `startup` / `config` / `jdbc` / `tb_user` / `tb_equipment` / `tb_borrow_request` / `tb_operation_log` 逐项结论与行数 |
+| `checks[]` | `startup` / `config` / `jdbc` / `tb_user` / `tb_equipment` / `tb_borrow_request` / `tb_operation_log` / `tb_notification` 逐项结论与行数 |
 | `detail` / `reason` | 失败根因（人话），curl 与页面都能直接看到 |
 
 ```bash
@@ -225,7 +225,7 @@ curl http://127.0.0.1:8080/lab-equipment-borrowing-system/health             # J
 curl http://127.0.0.1:8080/lab-equipment-borrowing-system/health?format=text # 纯文本，ssh 里更好读
 ```
 
-一键验证（12 项，退出码 0/1，可挂到 CI 或 systemd `ExecStartPost`）：
+一键验证（13 项，退出码 0/1，可挂到 CI 或 systemd `ExecStartPost`）：
 
 ```bash
 ./scripts/healthcheck.sh http://127.0.0.1:8080/lab-equipment-borrowing-system
