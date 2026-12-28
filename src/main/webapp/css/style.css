@@ -77,6 +77,28 @@ tr:last-child td { border-bottom: none; }
 .tag.off { background: #f2f4f7; color: #475467; border: 1px solid #e4e7ec; }
 .tag.info { background: #eff8ff; color: #175cd3; border: 1px solid #b2ddff; }
 .tag.borrowed { background: #eef2ff; color: #3538cd; border: 1px solid #c7d7fe; }
+.tag.danger { background: #fef3f2; color: #b42318; border: 1px solid #fecdca; }
+
+/* 逾期 / 即将到期行与提醒（FR-21） */
+tr.row-overdue td { background: #fff5f4; }
+tr.row-due-soon td { background: #fffcf3; }
+.due-note { font-size: 11px; margin-top: 4px; white-space: nowrap; }
+.due-note.overdue { color: #b42318; font-weight: 600; }
+.due-note.soon { color: #b54708; }
+
+.notice {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-radius: 8px; margin-bottom: 8px;
+    border: 1px solid #fedf89; background: #fffaeb;
+}
+.notice:last-child { margin-bottom: 0; }
+.notice-danger { border-color: #fecdca; background: #fef3f2; }
+.notice-msg { flex: 1; font-size: 13px; color: #344054; }
+
+.stat-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 13px; color: #475467; }
+.stat-bar .stat-action { margin-left: auto; }
+.stat-bar .num-danger { color: #b42318; font-size: 15px; }
+.stat-bar .num-warn { color: #b54708; font-size: 15px; }
 
 .flash {
     padding: 10px 14px; border-radius: 8px; margin-bottom: 14px;

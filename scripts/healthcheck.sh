@@ -25,7 +25,7 @@ else
 fi
 
 echo "== 2/5 数据库表 =="
-for t in tb_user tb_equipment tb_borrow_request tb_operation_log; do
+for t in tb_user tb_equipment tb_borrow_request tb_operation_log tb_notification; do
   line=$(echo "$BODY" | grep "^table:$t ")
   if echo "$line" | grep -q ' OK '; then ok "table:$t" "${line#*OK  }"; else bad "table:$t" "$line"; fi
 done
