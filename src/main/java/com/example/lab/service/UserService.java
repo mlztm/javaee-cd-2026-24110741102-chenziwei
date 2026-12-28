@@ -14,9 +14,9 @@ import java.util.regex.Pattern;
 
 /**
  * 用户管理（仅管理员）：
- *   - 新增账号：用户名唯一、学生必须填学号、初始口令至少 6 位，库里只存摘要；
+ *   - 新增账号：用户名唯一、学生必须填学号、初始口令至少 6 位，库里只存 PBKDF2 加盐摘要（盐与摘要分列）；
  *   - 停用 / 启用：不能停用自己，也不能把最后一个启用的管理员停掉（否则系统再无人可管理）；
- *   - 重置口令：管理员直接设定新口令，同样只存摘要；
+ *   - 重置口令：管理员直接设定新口令，重新生成随机盐并只存摘要，同时解除该账号的登录锁定；
  *   - 系统不提供自助注册，账号一律由管理员创建（与需求 FR-04 一致）。
  */
 public class UserService {
@@ -32,6 +32,7 @@ public class UserService {
             List<User> users = userDAO.findAll(conn);
             for (User u : users) {
                 u.setPasswordHash(null);
+                u.setPasswordSalt(null);
             }
             return users;
         }
@@ -76,7 +77,9 @@ public class UserService {
                 u.setRole(role);
                 u.setStudentNo(no);
                 u.setEnabled(true);
-                u.setPasswordHash(PasswordDigest.sha256Hex(rawPassword));
+                String salt = PasswordDigest.newSalt();
+                u.setPasswordSalt(salt);
+                u.setPasswordHash(PasswordDigest.pbkdf2Hex(rawPassword, salt));
                 long id = userDAO.insert(conn, u);
 
                 writeLog(conn, "新增用户", operator.getDisplayName(), id,
@@ -147,7 +150,8 @@ public class UserService {
                 if (target == null) {
                     throw new BusinessException("用户不存在");
                 }
-                userDAO.updatePasswordHash(conn, userId, PasswordDigest.sha256Hex(rawPassword));
+                String salt = PasswordDigest.newSalt();
+                userDAO.updatePasswordHash(conn, userId, PasswordDigest.pbkdf2Hex(rawPassword, salt), salt);
 
                 writeLog(conn, "重置口令", operator.getDisplayName(), userId,
                         target.getUsername() + "（" + target.getDisplayName() + "）");
