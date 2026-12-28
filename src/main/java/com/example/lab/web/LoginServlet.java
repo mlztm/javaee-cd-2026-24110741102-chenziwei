@@ -40,11 +40,15 @@ public class LoginServlet extends HttpServlet {
         if (old != null) {
             Object saved = old.getAttribute("redirectAfterLogin");
             redirect = saved == null ? null : saved.toString();
-            old.invalidate();
         }
 
         try {
             User user = authService.login(username, password);
+            // 登录成功后才废弃旧会话并新建（防会话固定）；失败时保留会话，表单里的 CSRF 令牌仍然有效，
+            // 用户可以带着错误提示直接重试，不需要刷新页面
+            if (old != null) {
+                old.invalidate();
+            }
             HttpSession session = req.getSession(true);
             session.setAttribute(BaseServlet.SESSION_USER, user);
             session.setAttribute("loginTime", new java.util.Date());
