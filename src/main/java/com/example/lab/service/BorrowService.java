@@ -24,6 +24,7 @@ import java.util.List;
 /**
  * 借用业务的核心。所有会改动库存的操作都放在同一个事务里：
  * 先改申请单状态，再改设备库存，任一步失败整笔回滚。
+ * 不改库存的驳回与确认借出也显式开启事务（TD-06），保证状态更新与操作日志要么都成功、要么都回滚。
  *
  * 真实业务规则（不是 CRUD）：
  *   R1 借用开始日期不得早于今天；
@@ -236,29 +237,62 @@ public class BorrowService {
         }
     }
 
+    /**
+     * 审批驳回：状态更新与日志同一显式事务（TD-06），避免日志写入失败时状态已改而无法追溯。
+     * 驳回不触碰库存（提交申请阶段未占用库存）。
+     */
     public void reject(User approver, long requestId, String comment) throws BusinessException, SQLException {
         requireApprover(approver);
         if (comment == null || comment.trim().isEmpty()) {
             throw new BusinessException("驳回必须填写理由");
         }
         try (Connection conn = DBUtil.getConnection()) {
-            int changed = borrowRequestDAO.reject(conn, requestId, approver.getDisplayName(), comment.trim());
-            if (changed == 0) {
-                throw new BusinessException("该申请已被处理，不能重复驳回");
+            conn.setAutoCommit(false);
+            try {
+                int changed = borrowRequestDAO.reject(conn, requestId, approver.getDisplayName(), comment.trim());
+                if (changed == 0) {
+                    throw new BusinessException("该申请已被处理，不能重复驳回");
+                }
+                writeLog(conn, "审批驳回", approver.getDisplayName(), "BORROW_REQUEST", requestId, comment.trim());
+                conn.commit();
+            } catch (BusinessException e) {
+                conn.rollback();
+                throw e;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } catch (RuntimeException e) {
+                conn.rollback();
+                throw e;
             }
-            writeLog(conn, "审批驳回", approver.getDisplayName(), "BORROW_REQUEST", requestId, comment.trim());
         }
     }
 
-    /** 学生到实验室领到设备后，由管理员/教师标记为"借用中"。 */
+    /**
+     * 学生到实验室领到设备后，由管理员/教师标记为"借用中"。
+     * 状态更新与日志同一显式事务（TD-06）。
+     */
     public void markBorrowed(User operator, long requestId) throws BusinessException, SQLException {
         requireApprover(operator);
         try (Connection conn = DBUtil.getConnection()) {
-            int changed = borrowRequestDAO.markBorrowed(conn, requestId);
-            if (changed == 0) {
-                throw new BusinessException("只有已批准的申请才能标记为借用中");
+            conn.setAutoCommit(false);
+            try {
+                int changed = borrowRequestDAO.markBorrowed(conn, requestId);
+                if (changed == 0) {
+                    throw new BusinessException("只有已批准的申请才能标记为借用中");
+                }
+                writeLog(conn, "确认借出", operator.getDisplayName(), "BORROW_REQUEST", requestId, "设备已交予申请人");
+                conn.commit();
+            } catch (BusinessException e) {
+                conn.rollback();
+                throw e;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } catch (RuntimeException e) {
+                conn.rollback();
+                throw e;
             }
-            writeLog(conn, "确认借出", operator.getDisplayName(), "BORROW_REQUEST", requestId, "设备已交予申请人");
         }
     }
 
