@@ -64,6 +64,7 @@ CREATE TABLE tb_borrow_request (
     KEY idx_borrow_status (status),
     KEY idx_borrow_equipment (equipment_id),
     KEY idx_borrow_applicant (applicant_id, status),
+    KEY idx_borrow_applied (applied_at),
     CONSTRAINT fk_borrow_equipment FOREIGN KEY (equipment_id)
         REFERENCES tb_equipment (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='借用申请';
