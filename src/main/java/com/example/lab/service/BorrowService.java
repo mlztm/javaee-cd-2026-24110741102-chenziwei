@@ -4,6 +4,7 @@ import com.example.lab.dao.BorrowRequestDAO;
 import com.example.lab.dao.DBUtil;
 import com.example.lab.dao.EquipmentDAO;
 import com.example.lab.dao.OperationLogDAO;
+import com.example.lab.dao.UserDAO;
 import com.example.lab.model.BorrowRequest;
 import com.example.lab.model.Equipment;
 import com.example.lab.model.OperationLog;
@@ -30,13 +31,17 @@ import java.util.List;
  *   R5 批准时才真正扣减库存（用乐观锁 version 兜底并发），借出后库存减少、
  *      状态由数量派生为"库存紧张/已借完"，即"设备借出后状态变为不可预约"；
  *   R6 归还时库存加回，且不超过总库存；
- *   R7 学生只能看到自己的申请，只有管理员/教师能审批。
+ *   R7 学生只能看到自己的申请，只有管理员/教师能审批；
+ *   R8 同一申请人对同一设备不得存在时间段重叠的有效申请（PENDING/APPROVED/BORROWED），
+ *      按闭区间判断，首尾日期相同也视为重叠；提交申请时锁申请人行，避免并发绕过；
+ *   R9 申请人只能撤回本人 PENDING 状态的申请，撤回后为 CANCELLED，不再可被审批，库存不受影响。
  */
 public class BorrowService {
 
     private final EquipmentDAO equipmentDAO = new EquipmentDAO();
     private final BorrowRequestDAO borrowRequestDAO = new BorrowRequestDAO();
     private final OperationLogDAO logDAO = new OperationLogDAO();
+    private final UserDAO userDAO = new UserDAO();
 
     public List<Equipment> listEquipment(String keyword) throws SQLException {
         try (Connection conn = DBUtil.getConnection()) {
@@ -95,6 +100,16 @@ public class BorrowService {
                     throw new BusinessException("《" + equipment.getName() + "》当前" + equipment.getStatus().getLabel()
                             + "，可借 " + equipment.getAvailableQuantity() + " 件，无法申请 " + quantity + " 件");
                 }
+                // R8：同一申请人对同一设备的有效申请不得与本时段重叠；
+                // 先锁申请人行，让同一申请人的并发提交串行执行，避免两笔重叠申请同时通过校验
+                userDAO.lockById(conn, applicant.getId());
+                Date startDate = Date.valueOf(start);
+                Date endDate = Date.valueOf(end);
+                List<BorrowRequest> overlaps = borrowRequestDAO.findOverlapping(
+                        conn, applicant.getId(), equipment.getId(), startDate, endDate);
+                if (!overlaps.isEmpty()) {
+                    throw new BusinessException(describeOverlap(overlaps.get(0), overlaps.size()));
+                }
 
                 BorrowRequest r = new BorrowRequest();
                 r.setEquipmentId(equipment.getId());
@@ -104,8 +119,8 @@ public class BorrowService {
                 r.setStudentNo(applicant.getStudentNo() == null ? "" : applicant.getStudentNo());
                 r.setQuantity(quantity);
                 r.setReason(reason.trim());
-                r.setExpectedBorrowDate(Date.valueOf(start));
-                r.setExpectedReturnDate(Date.valueOf(end));
+                r.setExpectedBorrowDate(startDate);
+                r.setExpectedReturnDate(endDate);
                 r.setStatus(RequestStatus.PENDING);
                 r.setAppliedAt(new Timestamp(System.currentTimeMillis()));
                 long id = borrowRequestDAO.insert(conn, r);
@@ -114,6 +129,46 @@ public class BorrowService {
                         equipment.getName() + " × " + quantity + "，" + start + " 至 " + end);
                 conn.commit();
                 return id;
+            } catch (BusinessException e) {
+                conn.rollback();
+                throw e;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } catch (RuntimeException e) {
+                conn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * 撤回本人待审批的申请（FR-14）。提交申请时并未占用库存，所以撤回只改状态、写日志，
+     * 不触碰设备库存；条件更新（status='PENDING' AND applicant_id=?）兜底与审批并发的情况。
+     */
+    public void cancel(User applicant, long requestId) throws BusinessException, SQLException {
+        try (Connection conn = DBUtil.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                BorrowRequest r = borrowRequestDAO.findById(conn, requestId);
+                if (r == null) {
+                    throw new BusinessException("申请单不存在");
+                }
+                if (applicant.getId() == null || !applicant.getId().equals(r.getApplicantId())) {
+                    throw new BusinessException("只能撤回本人的申请");
+                }
+                if (r.getStatus() != RequestStatus.PENDING) {
+                    throw new BusinessException("该申请当前为" + r.getStatus().getLabel()
+                            + "，只有待审批的申请可以撤回");
+                }
+                int changed = borrowRequestDAO.cancel(conn, requestId, applicant.getId());
+                if (changed == 0) {
+                    throw new BusinessException("申请状态已变化（可能已被审批或已撤回），请刷新后查看");
+                }
+                writeLog(conn, "撤回申请", applicant.getDisplayName(), "BORROW_REQUEST", requestId,
+                        r.getEquipmentName() + " × " + r.getQuantity() + "，" + r.getExpectedBorrowDate()
+                                + " 至 " + r.getExpectedReturnDate() + "，申请人主动撤回");
+                conn.commit();
             } catch (BusinessException e) {
                 conn.rollback();
                 throw e;
@@ -245,6 +300,13 @@ public class BorrowService {
         if (user == null || !user.getRole().canApprove()) {
             throw new BusinessException("只有管理员或教师可以执行该操作");
         }
+    }
+
+    private String describeOverlap(BorrowRequest first, int count) {
+        String detail = "该时段（" + first.getExpectedBorrowDate() + " 至 " + first.getExpectedReturnDate()
+                + "）已有《" + first.getEquipmentName() + "》的进行中申请 #" + first.getId()
+                + "（" + first.getStatus().getLabel() + "），与本次借用日期重叠，请勿重复提交";
+        return count > 1 ? detail + "（另有 " + (count - 1) + " 条重叠申请）" : detail;
     }
 
     private void writeLog(Connection conn, String action, String operator, String targetType,

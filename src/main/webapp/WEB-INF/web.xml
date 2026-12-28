@@ -71,6 +71,15 @@
     </servlet-mapping>
 
     <servlet>
+        <servlet-name>borrowCancelServlet</servlet-name>
+        <servlet-class>com.example.lab.web.BorrowCancelServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>borrowCancelServlet</servlet-name>
+        <url-pattern>/borrow/cancel</url-pattern>
+    </servlet-mapping>
+
+    <servlet>
         <servlet-name>approvalServlet</servlet-name>
         <servlet-class>com.example.lab.web.ApprovalServlet</servlet-class>
     </servlet>
