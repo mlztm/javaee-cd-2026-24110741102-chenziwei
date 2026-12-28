@@ -82,6 +82,7 @@
     <div class="card">
         <h2 id="applyTitle">提交借用申请</h2>
         <form id="applyForm" method="post" action="${pageContext.request.contextPath}/borrow/apply">
+            <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
             <input type="hidden" id="equipmentId" name="equipmentId" value="">
             <div class="grid">
                 <div class="field">

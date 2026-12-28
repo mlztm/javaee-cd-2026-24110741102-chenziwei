@@ -33,6 +33,7 @@
                 <div class="alert">系统初始化异常：<c:out value="${applicationScope.LAB_STARTUP_ERROR}"/></div>
             </c:if>
             <form method="post" action="${pageContext.request.contextPath}/login">
+                <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                 <div class="field">
                     <label for="username">用户名</label>
                     <input type="text" id="username" name="username" value="<c:out value='${username}'/>" autocomplete="username">
