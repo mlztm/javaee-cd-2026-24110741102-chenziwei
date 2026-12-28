@@ -1,0 +1,22 @@
+<%--
+  公共顶部导航。静态包含（<%@ include %>）到各页面，包含前请先用 c:set 设好 activeMenu：
+  equipment | borrow | equipManage | userManage | logs
+  角色判断直接用登录用户 role 与枚举名比较：设备台账/用户管理仅管理员，
+  操作日志管理员与教师可见（与后端 Servlet 的角色校验一致，页面隐藏只是体验，不是权限）。
+--%>
+<div class="menu">
+    <a class="${activeMenu == 'equipment' ? 'active' : ''}"
+       href="${pageContext.request.contextPath}/equipment/list">设备清单</a>
+    <a class="${activeMenu == 'borrow' ? 'active' : ''}"
+       href="${pageContext.request.contextPath}/borrow/list">借用申请</a>
+    <c:if test="${sessionScope.loginUser.role == 'ADMIN'}">
+        <a class="${activeMenu == 'equipManage' ? 'active' : ''}"
+           href="${pageContext.request.contextPath}/equipment/manage">设备台账</a>
+        <a class="${activeMenu == 'userManage' ? 'active' : ''}"
+           href="${pageContext.request.contextPath}/user/manage">用户管理</a>
+    </c:if>
+    <c:if test="${sessionScope.loginUser.role == 'ADMIN' or sessionScope.loginUser.role == 'TEACHER'}">
+        <a class="${activeMenu == 'logs' ? 'active' : ''}"
+           href="${pageContext.request.contextPath}/log/list">操作日志</a>
+    </c:if>
+</div>
