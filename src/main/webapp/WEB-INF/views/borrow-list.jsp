@@ -31,8 +31,39 @@
         <div class="flash"><c:out value="${msg}"/></div>
     </c:forEach>
 
+    <c:if test="${not empty notifications}">
+        <div class="card">
+            <h2>我的未读提醒（${fn:length(notifications)} 条）
+                <form class="more-link" method="post" action="${pageContext.request.contextPath}/notification/read">
+                    <input type="hidden" name="all" value="1">
+                    <button class="mini ghost" type="submit">全部标为已读</button>
+                </form>
+            </h2>
+            <c:forEach var="n" items="${notifications}">
+                <div class="notice ${n.type == 'OVERDUE' ? 'notice-danger' : 'notice-warn'}">
+                    <span class="tag ${n.type == 'OVERDUE' ? 'danger' : 'warn'}"><c:out value="${n.typeLabel}"/></span>
+                    <span class="notice-msg"><c:out value="${n.message}"/></span>
+                    <form method="post" action="${pageContext.request.contextPath}/notification/read">
+                        <input type="hidden" name="id" value="${n.id}">
+                        <button class="mini ghost" type="submit">知道了</button>
+                    </form>
+                </div>
+            </c:forEach>
+        </div>
+    </c:if>
+
     <div class="card">
         <h2>${canApprove ? '全部借用申请（审批队列）' : '我的借用申请'}</h2>
+        <div class="stat-bar">
+            <span>逾期未还 <b class="num-danger">${overdueCount}</b> 条</span>
+            <span>即将到期（${remindDaysBefore} 天内） <b class="num-warn">${dueSoonCount}</b> 条</span>
+            <c:if test="${canApprove}">
+                <form method="post" action="${pageContext.request.contextPath}/reminder/scan" class="stat-action"
+                      onsubmit="return confirm('立即执行到期扫描？将把已过应还日期的借用中申请标记为已逾期，并生成到期前提醒（重复执行不会重复提醒）。');">
+                    <button class="mini ghost" type="submit">立即执行到期扫描</button>
+                </form>
+            </c:if>
+        </div>
         <form class="toolbar" method="get" action="${pageContext.request.contextPath}/borrow/list">
             <select name="status" onchange="this.form.submit()">
                 <option value="">全部状态</option>
@@ -52,14 +83,27 @@
             </thead>
             <tbody>
             <c:forEach var="r" items="${requests}">
-                <tr>
+                <tr class="${r.status == 'OVERDUE' ? 'row-overdue' : (r.dueSoon ? 'row-due-soon' : '')}">
                     <td>#${r.id}</td>
                     <td><c:out value="${r.equipmentName}"/></td>
                     <td>${r.quantity}</td>
                     <td><c:out value="${r.applicant}"/><c:if test="${not empty r.studentNo}"><br><span class="hint"><c:out value="${r.studentNo}"/></span></c:if></td>
                     <td>${r.expectedBorrowDate}<br><span class="hint">至 ${r.expectedReturnDate}</span></td>
                     <td style="max-width:180px"><c:out value="${r.reason}"/></td>
-                    <td><span class="tag ${r.statusClass}"><c:out value="${r.statusLabel}"/></span></td>
+                    <td>
+                        <span class="tag ${r.statusClass}"><c:out value="${r.statusLabel}"/></span>
+                        <c:if test="${r.status == 'OVERDUE'}">
+                            <div class="due-note overdue">已逾期 ${r.overdueDays} 天</div>
+                        </c:if>
+                        <c:if test="${r.dueSoon}">
+                            <div class="due-note soon">
+                                <c:choose>
+                                    <c:when test="${r.daysUntilDue == 0}">今天到期</c:when>
+                                    <c:otherwise>还剩 ${r.daysUntilDue} 天到期</c:otherwise>
+                                </c:choose>
+                            </div>
+                        </c:if>
+                    </td>
                     <td>
                         <c:choose>
                             <c:when test="${empty r.approver}"><span class="hint">—</span></c:when>
@@ -98,7 +142,7 @@
                                     <button class="mini ghost" type="submit">确认借出</button>
                                 </form>
                             </c:when>
-                            <c:when test="${canApprove and r.status == 'BORROWED'}">
+                            <c:when test="${canApprove and (r.status == 'BORROWED' or r.status == 'OVERDUE')}">
                                 <form method="post" action="${pageContext.request.contextPath}/approval" style="display:inline">
                                     <input type="hidden" name="id" value="${r.id}">
                                     <input type="hidden" name="action" value="return">

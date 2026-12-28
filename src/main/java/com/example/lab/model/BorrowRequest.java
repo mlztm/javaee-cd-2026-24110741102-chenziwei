@@ -2,8 +2,14 @@ package com.example.lab.model;
 
 import java.sql.Date;
 import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 public class BorrowRequest {
+
+    /** 到期前提醒窗口（天）：借用中且距应还日期不超过该天数（含当天）时页面与任务均视为「即将到期」。 */
+    public static final int REMIND_DAYS_BEFORE = 2;
+
     private Long id;
     private Long equipmentId;
     private String equipmentName;
@@ -155,5 +161,34 @@ public class BorrowRequest {
 
     public String getStatusClass() {
         return status == null ? "off" : status.getTagClass();
+    }
+
+    /**
+     * 距应还日期的天数：正数表示还剩几天，0 表示今天到期，负数表示已过应还日期。
+     * 属于展示层实时派生（不落库）：即使定时扫描尚未运行，列表也不会把已过期的单显示成「还剩 -1 天」。
+     */
+    public int getDaysUntilDue() {
+        if (expectedReturnDate == null) {
+            return Integer.MAX_VALUE;
+        }
+        return (int) ChronoUnit.DAYS.between(LocalDate.now(), expectedReturnDate.toLocalDate());
+    }
+
+    /** 逾期天数：仅对已被标记为 OVERDUE 的申请有意义，至少为 1 天。 */
+    public int getOverdueDays() {
+        if (status != RequestStatus.OVERDUE) {
+            return 0;
+        }
+        int days = -getDaysUntilDue();
+        return days < 1 ? 1 : days;
+    }
+
+    /** 借用中且已进入到期前提醒窗口（应还日期为今天起 0 ~ REMIND_DAYS_BEFORE 天内）。 */
+    public boolean isDueSoon() {
+        if (status != RequestStatus.BORROWED || expectedReturnDate == null) {
+            return false;
+        }
+        int days = getDaysUntilDue();
+        return days >= 0 && days <= REMIND_DAYS_BEFORE;
     }
 }

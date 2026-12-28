@@ -3,6 +3,7 @@ package com.example.lab.service;
 import com.example.lab.dao.BorrowRequestDAO;
 import com.example.lab.dao.DBUtil;
 import com.example.lab.dao.EquipmentDAO;
+import com.example.lab.dao.NotificationDAO;
 import com.example.lab.dao.OperationLogDAO;
 import com.example.lab.dao.UserDAO;
 import com.example.lab.model.BorrowRequest;
@@ -17,6 +18,7 @@ import java.sql.Date;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
@@ -32,14 +34,17 @@ import java.util.List;
  *      状态由数量派生为"库存紧张/已借完"，即"设备借出后状态变为不可预约"；
  *   R6 归还时库存加回，且不超过总库存；
  *   R7 学生只能看到自己的申请，只有管理员/教师能审批；
- *   R8 同一申请人对同一设备不得存在时间段重叠的有效申请（PENDING/APPROVED/BORROWED），
+ *   R8 同一申请人对同一设备不得存在时间段重叠的有效申请（PENDING/APPROVED/BORROWED/OVERDUE），
  *      按闭区间判断，首尾日期相同也视为重叠；提交申请时锁申请人行，避免并发绕过；
- *   R9 申请人只能撤回本人 PENDING 状态的申请，撤回后为 CANCELLED，不再可被审批，库存不受影响。
+ *   R9 申请人只能撤回本人 PENDING 状态的申请，撤回后为 CANCELLED，不再可被审批，库存不受影响；
+ *   R10 借用中且到期未还的申请由 ReminderService 定时扫描自动转为 OVERDUE（已逾期），
+ *      逾期后仍可归还入库；逾期单在归还前仍按有效申请参与重叠判断。
  */
 public class BorrowService {
 
     private final EquipmentDAO equipmentDAO = new EquipmentDAO();
     private final BorrowRequestDAO borrowRequestDAO = new BorrowRequestDAO();
+    private final NotificationDAO notificationDAO = new NotificationDAO();
     private final OperationLogDAO logDAO = new OperationLogDAO();
     private final UserDAO userDAO = new UserDAO();
 
@@ -257,7 +262,10 @@ public class BorrowService {
         }
     }
 
-    /** 归还：库存加回 + 状态重新派生。 */
+    /**
+     * 归还：库存加回 + 状态重新派生。BORROWED 与 OVERDUE（逾期未还）都可归还；
+     * 同一事务里把该申请尚未读的到期/逾期提醒标为已读，避免归还后仍弹出「请按时归还」。
+     */
     public void returnEquipment(User operator, long requestId) throws BusinessException, SQLException {
         requireApprover(operator);
         try (Connection conn = DBUtil.getConnection()) {
@@ -278,9 +286,12 @@ public class BorrowService {
                 Equipment latest = equipmentDAO.findById(conn, r.getEquipmentId());
                 latest.refreshStatus();
                 equipmentDAO.updateStatus(conn, latest.getId(), latest.getStatus());
+                notificationDAO.markReadByRequest(conn, requestId);
 
+                long lateDays = ChronoUnit.DAYS.between(r.getExpectedReturnDate().toLocalDate(), LocalDate.now());
+                String lateNote = lateDays > 0 ? "，逾期 " + lateDays + " 天归还" : "";
                 writeLog(conn, "归还入库", operator.getDisplayName(), "BORROW_REQUEST", requestId,
-                        r.getEquipmentName() + " × " + r.getQuantity() + "，剩余可借 "
+                        r.getEquipmentName() + " × " + r.getQuantity() + lateNote + "，剩余可借 "
                                 + latest.getAvailableQuantity() + "，状态 " + latest.getStatus().getLabel());
                 conn.commit();
             } catch (BusinessException e) {

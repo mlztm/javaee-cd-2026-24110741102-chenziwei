@@ -19,7 +19,7 @@ import java.util.List;
  */
 public class StartupCheckListener implements ServletContextListener {
 
-    private static final String[] REQUIRED_TABLES = {"tb_user", "tb_equipment", "tb_borrow_request", "tb_operation_log"};
+    private static final String[] REQUIRED_TABLES = {"tb_user", "tb_equipment", "tb_borrow_request", "tb_operation_log", "tb_notification"};
     public static final String ATTR_ERROR = "LAB_STARTUP_ERROR";
     public static final String ATTR_TABLES = "LAB_STARTUP_TABLES";
 

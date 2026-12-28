@@ -89,10 +89,11 @@ public class BorrowRequestDAO {
                 "UPDATE tb_borrow_request SET status = 'BORROWED' WHERE id = ? AND status = 'APPROVED'", id);
     }
 
+    /** 归还：借用中或已逾期都可归还（FR-21 逾期后仍走归还入库）。 */
     public int markReturned(Connection conn, Long id) throws SQLException {
         return JdbcTemplate.update(conn,
                 "UPDATE tb_borrow_request SET status = 'RETURNED', returned_at = NOW() "
-                        + "WHERE id = ? AND status = 'BORROWED'", id);
+                        + "WHERE id = ? AND status IN ('BORROWED', 'OVERDUE')", id);
     }
 
     /**
@@ -108,7 +109,7 @@ public class BorrowRequestDAO {
 
     /**
      * 查询同一申请人对同一设备、时间段重叠且仍有效的申请（FR-15）。
-     * 有效状态为 PENDING / APPROVED / BORROWED；日期按闭区间判断重叠：
+     * 有效状态为 PENDING / APPROVED / BORROWED / OVERDUE（已逾期仍未归还，仍视为有效申请）；日期按闭区间判断重叠：
      * 已有借用开始 <= 新借用结束 且 已有借用结束 >= 新借用开始。
      * 使用锁定读（FOR UPDATE）：在 InnoDB 可重复读隔离级别下普通 SELECT 会沿用事务
      * 开始时的旧快照，看不到并发事务刚提交的申请；锁定读总是读最新已提交数据，
@@ -118,21 +119,90 @@ public class BorrowRequestDAO {
                                                java.sql.Date start, java.sql.Date end) throws SQLException {
         return JdbcTemplate.query(conn,
                 "SELECT * FROM tb_borrow_request WHERE applicant_id = ? AND equipment_id = ? "
-                        + "AND status IN ('PENDING', 'APPROVED', 'BORROWED') "
+                        + "AND status IN ('PENDING', 'APPROVED', 'BORROWED', 'OVERDUE') "
                         + "AND expected_borrow_date <= ? AND expected_return_date >= ? "
                         + "ORDER BY expected_borrow_date, id FOR UPDATE",
                 MAPPER, applicantId, equipmentId, end, start);
     }
 
-    public int countByStatus(Connection conn, RequestStatus status) throws SQLException {
-        Integer n = JdbcTemplate.queryOne(conn,
-                "SELECT COUNT(*) FROM tb_borrow_request WHERE status = ?",
-                new RowMapper<Integer>() {
-                    @Override
-                    public Integer map(ResultSet rs) throws SQLException {
-                        return rs.getInt(1);
-                    }
-                }, status.name());
+    /**
+     * 到期未还的借用中申请（FR-21 扫描用）：应还日期早于今天。
+     * 使用 FOR UPDATE 锁定候选行：扫描与并发归还、或两个扫描事务同时执行时在此串行化。
+     */
+    public List<BorrowRequest> lockOverdue(Connection conn) throws SQLException {
+        return JdbcTemplate.query(conn,
+                "SELECT * FROM tb_borrow_request WHERE status = 'BORROWED' "
+                        + "AND expected_return_date < CURDATE() ORDER BY id FOR UPDATE",
+                MAPPER);
+    }
+
+    /** 标记逾期：带前置状态条件，天然幂等，重复扫描不会重复计数或重复写日志。 */
+    public int markOverdue(Connection conn, Long id) throws SQLException {
+        return JdbcTemplate.update(conn,
+                "UPDATE tb_borrow_request SET status = 'OVERDUE' WHERE id = ? AND status = 'BORROWED'", id);
+    }
+
+    /**
+     * 即将到期（含今天）的借用中申请（FR-21 到期前提醒用）：今天 <= 应还日期 <= 今天 + days。
+     * days 来自常量 BorrowRequest.REMIND_DAYS_BEFORE，非用户输入。
+     */
+    public List<BorrowRequest> lockDueSoon(Connection conn, int days) throws SQLException {
+        return JdbcTemplate.query(conn,
+                "SELECT * FROM tb_borrow_request WHERE status = 'BORROWED' "
+                        + "AND expected_return_date >= CURDATE() "
+                        + "AND expected_return_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY) "
+                        + "ORDER BY expected_return_date, id FOR UPDATE",
+                MAPPER, days);
+    }
+
+    /** 按状态计数：applicantId 为空统计全部，否则只统计该申请人的（学生视角）。 */
+    public int countByStatus(Connection conn, RequestStatus status, Long applicantId) throws SQLException {
+        Integer n;
+        if (applicantId == null) {
+            n = JdbcTemplate.queryOne(conn,
+                    "SELECT COUNT(*) FROM tb_borrow_request WHERE status = ?",
+                    new RowMapper<Integer>() {
+                        @Override
+                        public Integer map(ResultSet rs) throws SQLException {
+                            return rs.getInt(1);
+                        }
+                    }, status.name());
+        } else {
+            n = JdbcTemplate.queryOne(conn,
+                    "SELECT COUNT(*) FROM tb_borrow_request WHERE status = ? AND applicant_id = ?",
+                    new RowMapper<Integer>() {
+                        @Override
+                        public Integer map(ResultSet rs) throws SQLException {
+                            return rs.getInt(1);
+                        }
+                    }, status.name(), applicantId);
+        }
+        return n == null ? 0 : n;
+    }
+
+    /** 即将到期数量（口径与 lockDueSoon 一致）：applicantId 为空统计全部，否则只统计该申请人的。 */
+    public int countDueSoon(Connection conn, int days, Long applicantId) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM tb_borrow_request WHERE status = 'BORROWED' "
+                + "AND expected_return_date >= CURDATE() "
+                + "AND expected_return_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)";
+        Integer n;
+        if (applicantId == null) {
+            n = JdbcTemplate.queryOne(conn, sql,
+                    new RowMapper<Integer>() {
+                        @Override
+                        public Integer map(ResultSet rs) throws SQLException {
+                            return rs.getInt(1);
+                        }
+                    }, days);
+        } else {
+            n = JdbcTemplate.queryOne(conn, sql + " AND applicant_id = ?",
+                    new RowMapper<Integer>() {
+                        @Override
+                        public Integer map(ResultSet rs) throws SQLException {
+                            return rs.getInt(1);
+                        }
+                    }, days, applicantId);
+        }
         return n == null ? 0 : n;
     }
 }

@@ -12,6 +12,11 @@
         <listener-class>com.example.lab.listener.StartupCheckListener</listener-class>
     </listener>
 
+    <!-- 到期扫描定时任务（FR-21）：启动后延迟数秒执行一次，此后每 10 分钟扫描逾期与临期申请 -->
+    <listener>
+        <listener-class>com.example.lab.listener.ReminderSchedulerListener</listener-class>
+    </listener>
+
     <filter>
         <filter-name>encodingFilter</filter-name>
         <filter-class>com.example.lab.filter.EncodingFilter</filter-class>
@@ -77,6 +82,24 @@
     <servlet-mapping>
         <servlet-name>borrowCancelServlet</servlet-name>
         <url-pattern>/borrow/cancel</url-pattern>
+    </servlet-mapping>
+
+    <servlet>
+        <servlet-name>reminderScanServlet</servlet-name>
+        <servlet-class>com.example.lab.web.ReminderScanServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>reminderScanServlet</servlet-name>
+        <url-pattern>/reminder/scan</url-pattern>
+    </servlet-mapping>
+
+    <servlet>
+        <servlet-name>notificationReadServlet</servlet-name>
+        <servlet-class>com.example.lab.web.NotificationReadServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>notificationReadServlet</servlet-name>
+        <url-pattern>/notification/read</url-pattern>
     </servlet-mapping>
 
     <servlet>
