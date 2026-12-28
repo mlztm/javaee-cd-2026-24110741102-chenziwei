@@ -1,5 +1,7 @@
 package com.example.lab.model;
 
+import java.util.Date;
+
 public class User {
     private Long id;
     private String username;
@@ -8,6 +10,12 @@ public class User {
     private UserRole role;
     private String studentNo;
     private boolean enabled = true;
+    /** 口令盐（32 位十六进制）；null 表示旧版无盐摘要。 */
+    private String passwordSalt;
+    /** 连续登录失败次数。 */
+    private int failedLoginCount;
+    /** 锁定截止时间；null 或早于当前时间表示未锁定。 */
+    private Date lockedUntil;
 
     public Long getId() {
         return id;
@@ -63,6 +71,30 @@ public class User {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public String getPasswordSalt() {
+        return passwordSalt;
+    }
+
+    public void setPasswordSalt(String passwordSalt) {
+        this.passwordSalt = passwordSalt;
+    }
+
+    public int getFailedLoginCount() {
+        return failedLoginCount;
+    }
+
+    public void setFailedLoginCount(int failedLoginCount) {
+        this.failedLoginCount = failedLoginCount;
+    }
+
+    public Date getLockedUntil() {
+        return lockedUntil;
+    }
+
+    public void setLockedUntil(Date lockedUntil) {
+        this.lockedUntil = lockedUntil;
     }
 
     public String getRoleLabel() {

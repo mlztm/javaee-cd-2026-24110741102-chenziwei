@@ -14,11 +14,14 @@ DROP TABLE IF EXISTS tb_user;
 CREATE TABLE tb_user (
     id           BIGINT      NOT NULL AUTO_INCREMENT,
     username     VARCHAR(30) NOT NULL COMMENT '登录名',
-    password_hash CHAR(64)   NOT NULL COMMENT 'SHA-256 十六进制摘要',
+    password_hash CHAR(64)   NOT NULL COMMENT '口令摘要：PBKDF2-HMAC-SHA256 十六进制；兼容旧版无盐 SHA-256',
     display_name VARCHAR(30) NOT NULL COMMENT '姓名',
     role         VARCHAR(10) NOT NULL COMMENT 'ADMIN/TEACHER/STUDENT',
     student_no   VARCHAR(20) DEFAULT NULL COMMENT '学号，教职工为空',
     enabled      TINYINT     NOT NULL DEFAULT 1 COMMENT '1 启用 / 0 停用（停用后不可登录）',
+    password_salt VARCHAR(32) DEFAULT NULL COMMENT '口令盐（16 字节随机数十六进制）；NULL 表示旧版无盐摘要，登录成功后自动升级',
+    failed_login_count INT   NOT NULL DEFAULT 0 COMMENT '连续登录失败次数，登录成功或触发锁定时清零',
+    locked_until DATETIME    DEFAULT NULL COMMENT '锁定截止时间；NULL 或早于当前时间表示未锁定',
     PRIMARY KEY (id),
     UNIQUE KEY uk_user_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户';
