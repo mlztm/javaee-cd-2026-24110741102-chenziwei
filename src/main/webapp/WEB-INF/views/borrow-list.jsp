@@ -61,8 +61,8 @@
             <span>即将到期（${remindDaysBefore} 天内） <b class="num-warn">${dueSoonCount}</b> 条</span>
             <c:if test="${canApprove}">
                 <form method="post" action="${pageContext.request.contextPath}/reminder/scan" class="stat-action"
-                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                       onsubmit="return confirm('立即执行到期扫描？将把已过应还日期的借用中申请标记为已逾期，并生成到期前提醒（重复执行不会重复提醒）。');">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                     <button class="mini ghost" type="submit">立即执行到期扫描</button>
                 </form>
             </c:if>
@@ -120,8 +120,8 @@
                         <c:choose>
                             <c:when test="${not canApprove and r.status == 'PENDING' and r.applicantId == sessionScope.loginUser.id}">
                                 <form method="post" action="${pageContext.request.contextPath}/borrow/cancel" style="display:inline"
-                                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                       onsubmit="return confirm('确认撤回申请 #${r.id}？撤回后不可恢复，需要重新提交申请。');">
+                                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                     <input type="hidden" name="id" value="${r.id}">
                                     <button class="mini ghost" type="submit">撤回申请</button>
                                 </form>
