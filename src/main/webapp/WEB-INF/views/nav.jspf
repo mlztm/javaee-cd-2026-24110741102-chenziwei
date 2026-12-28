@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%--
   公共顶部导航。静态包含（<%@ include %>）到各页面，包含前请先用 c:set 设好 activeMenu：
   equipment | borrow | equipManage | userManage | logs
