@@ -100,6 +100,21 @@ tr.row-due-soon td { background: #fffcf3; }
 .stat-bar .num-danger { color: #b42318; font-size: 15px; }
 .stat-bar .num-warn { color: #b54708; font-size: 15px; }
 
+/* 统计报表（FR-24） */
+.metrics { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.metric { flex: 1 1 150px; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px 16px; }
+.metric .metric-label { font-size: 12px; color: #667085; }
+.metric .metric-value { font-size: 24px; font-weight: 700; color: #1f2a37; margin-top: 6px; line-height: 1.1; }
+.metric.danger .metric-value { color: #b42318; }
+.metric.warn .metric-value { color: #b54708; }
+.num-danger { color: #b42318; font-weight: 600; }
+.stats-note { margin: 0; font-size: 12px; color: #6b7280; line-height: 1.7; }
+.bar-cell { display: flex; align-items: center; gap: 8px; min-width: 150px; }
+.bar-track { flex: 1; height: 8px; background: #eef2f6; border-radius: 999px; overflow: hidden; }
+.bar-fill { height: 100%; background: #1d4ed8; border-radius: 999px; }
+.bar-fill.warn { background: #f79009; }
+.bar-num { width: 38px; text-align: right; font-size: 12px; color: #667085; }
+
 .flash {
     padding: 10px 14px; border-radius: 8px; margin-bottom: 14px;
     border: 1px solid #bbf7d0; background: #f0fdf4; color: #15803d;
