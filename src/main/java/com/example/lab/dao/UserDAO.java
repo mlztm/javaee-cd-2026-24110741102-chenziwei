@@ -42,6 +42,21 @@ public class UserDAO {
                 "SELECT * FROM tb_user WHERE username = ? FOR UPDATE", MAPPER, username);
     }
 
+    /**
+     * 事务内锁住用户行（SELECT ... FOR UPDATE）。
+     * 提交申请前调用：同一申请人并发提交的申请在锁上串行化，使 FR-15 重叠校验不被并发绕过。
+     */
+    public Long lockById(Connection conn, Long id) throws SQLException {
+        return JdbcTemplate.queryOne(conn,
+                "SELECT id FROM tb_user WHERE id = ? FOR UPDATE",
+                new RowMapper<Long>() {
+                    @Override
+                    public Long map(ResultSet rs) throws SQLException {
+                        return rs.getLong(1);
+                    }
+                }, id);
+    }
+
     public User findById(Connection conn, Long id) throws SQLException {
         return JdbcTemplate.queryOne(conn,
                 "SELECT * FROM tb_user WHERE id = ?", MAPPER, id);

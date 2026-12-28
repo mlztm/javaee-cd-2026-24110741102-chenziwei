@@ -95,6 +95,35 @@ public class BorrowRequestDAO {
                         + "WHERE id = ? AND status = 'BORROWED'", id);
     }
 
+    /**
+     * 申请人撤回本人的待审批申请（FR-14）。WHERE 里同时限定 status 与 applicant_id：
+     * 既挡住越权撤回他人申请，也保证与审批并发的撤回只有一方能生效。
+     */
+    public int cancel(Connection conn, Long id, Long applicantId) throws SQLException {
+        return JdbcTemplate.update(conn,
+                "UPDATE tb_borrow_request SET status = 'CANCELLED' "
+                        + "WHERE id = ? AND status = 'PENDING' AND applicant_id = ?",
+                id, applicantId);
+    }
+
+    /**
+     * 查询同一申请人对同一设备、时间段重叠且仍有效的申请（FR-15）。
+     * 有效状态为 PENDING / APPROVED / BORROWED；日期按闭区间判断重叠：
+     * 已有借用开始 <= 新借用结束 且 已有借用结束 >= 新借用开始。
+     * 使用锁定读（FOR UPDATE）：在 InnoDB 可重复读隔离级别下普通 SELECT 会沿用事务
+     * 开始时的旧快照，看不到并发事务刚提交的申请；锁定读总是读最新已提交数据，
+     * 配合 apply 中先锁申请人行，保证并发提交时重叠校验能看到对方刚插入的记录。
+     */
+    public List<BorrowRequest> findOverlapping(Connection conn, Long applicantId, Long equipmentId,
+                                               java.sql.Date start, java.sql.Date end) throws SQLException {
+        return JdbcTemplate.query(conn,
+                "SELECT * FROM tb_borrow_request WHERE applicant_id = ? AND equipment_id = ? "
+                        + "AND status IN ('PENDING', 'APPROVED', 'BORROWED') "
+                        + "AND expected_borrow_date <= ? AND expected_return_date >= ? "
+                        + "ORDER BY expected_borrow_date, id FOR UPDATE",
+                MAPPER, applicantId, equipmentId, end, start);
+    }
+
     public int countByStatus(Connection conn, RequestStatus status) throws SQLException {
         Integer n = JdbcTemplate.queryOne(conn,
                 "SELECT COUNT(*) FROM tb_borrow_request WHERE status = ?",

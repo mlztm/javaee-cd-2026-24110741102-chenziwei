@@ -71,6 +71,13 @@
                     </td>
                     <td>
                         <c:choose>
+                            <c:when test="${not canApprove and r.status == 'PENDING' and r.applicantId == sessionScope.loginUser.id}">
+                                <form method="post" action="${pageContext.request.contextPath}/borrow/cancel" style="display:inline"
+                                      onsubmit="return confirm('确认撤回申请 #${r.id}？撤回后不可恢复，需要重新提交申请。');">
+                                    <input type="hidden" name="id" value="${r.id}">
+                                    <button class="mini ghost" type="submit">撤回申请</button>
+                                </form>
+                            </c:when>
                             <c:when test="${canApprove and r.status == 'PENDING'}">
                                 <form method="post" action="${pageContext.request.contextPath}/approval" style="display:inline">
                                     <input type="hidden" name="id" value="${r.id}">

@@ -53,7 +53,7 @@ CREATE TABLE tb_borrow_request (
     expected_borrow_date DATE         NOT NULL,
     expected_return_date DATE         NOT NULL,
     status               VARCHAR(20)  NOT NULL
-                         COMMENT 'PENDING/APPROVED/REJECTED/BORROWED/RETURNED',
+                         COMMENT 'PENDING/APPROVED/REJECTED/BORROWED/RETURNED/CANCELLED',
     approver             VARCHAR(30)  DEFAULT NULL,
     approval_comment     VARCHAR(300) DEFAULT NULL,
     applied_at           DATETIME     NOT NULL,
@@ -62,6 +62,7 @@ CREATE TABLE tb_borrow_request (
     PRIMARY KEY (id),
     KEY idx_borrow_status (status),
     KEY idx_borrow_equipment (equipment_id),
+    KEY idx_borrow_applicant (applicant_id, status),
     CONSTRAINT fk_borrow_equipment FOREIGN KEY (equipment_id)
         REFERENCES tb_equipment (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='借用申请';
