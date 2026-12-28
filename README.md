@@ -127,6 +127,19 @@ mvn clean package
 
 5. 启动并访问 `http://127.0.0.1:8080/lab-equipment-borrowing-system/login`，访问 `/health` 应返回 `status=UP`、`database=UP`。
 
+### 在 IntelliJ IDEA 中运行（Smart Tomcat）
+
+1. 用 IDEA 打开仓库根目录，等待 Maven 自动导入（Project SDK 选 JDK 1.8）。
+2. 确认已安装插件 **Smart Tomcat**（Settings → Plugins，Marketplace 搜索安装）。
+3. 新建运行配置（Run → Edit Configurations → + → Smart Tomcat；本地 `.run/` 配置已被 `.gitignore` 排除，可按下面参数手动新建）：
+   - Tomcat server：本机 Tomcat 9（例如 `E:/apache-tomcat-9.0.118`）
+   - Deployment directory：`src/main/webapp`
+   - Context path：`/lab-equipment-borrowing-system`
+   - Server port：`8080`；Use classpath of module：`lab-equipment-borrowing-system`
+   - VM options：`-Dfile.encoding=UTF-8 -Dlab.db.config=<仓库绝对路径>/conf/lab.properties`
+4. 确认 MySQL 已启动、已执行上面第 1、2 步，点击 Run，访问 `http://127.0.0.1:8080/lab-equipment-borrowing-system/login`。
+   - 注意：若 Tomcat 的 `bin/setenv.bat` 里写过旧的 `-Dlab.db.config`，会覆盖运行配置，需改为本项目的 `conf/lab.properties` 或删除该行。
+
 Docker 方式（`cp .env.example .env` 后 `docker compose up -d --build`）及完整故障排查见 [DEPLOY.md](DEPLOY.md)。
 
 ### 演示账号

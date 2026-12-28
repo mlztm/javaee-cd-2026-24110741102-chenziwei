@@ -6,6 +6,7 @@ target/
 # IDE / 编辑器
 .idea/
 *.iml
+.run/
 .vscode/
 .settings/
 .project
