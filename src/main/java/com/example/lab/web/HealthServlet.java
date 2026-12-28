@@ -25,7 +25,7 @@ import java.util.TimeZone;
  * 部署后验证入口 /health。Docker HEALTHCHECK、部署脚本、systemd 都读这一页。
  *
  * 从"只回一句 UP/DOWN"升级为部署自检页：
- *   - checks 逐项列出 启动自检 / 配置 / JDBC / 四张关键表，任一项失败返回 503 并给出人话原因；
+ *   - checks 逐项列出 启动自检 / 配置 / JDBC / 五张关键表，任一项失败返回 503 并给出人话原因；
  *   - configSource：这个进程到底读的是哪份配置；
  *   - build：WAR 构建时间戳，确认线上跑的是不是最近这次构建；
  *   - startedAt / uptime：是否刚重启过，重启后仍 UP 才算"能自愈"；
@@ -39,7 +39,7 @@ public class HealthServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
     private static final LocalDateTime STARTED_AT = LocalDateTime.now();
-    private static final String[] REQUIRED_TABLES = {"tb_user", "tb_equipment", "tb_borrow_request", "tb_operation_log"};
+    private static final String[] REQUIRED_TABLES = {"tb_user", "tb_equipment", "tb_borrow_request", "tb_operation_log", "tb_notification"};
     private static volatile Properties buildProps;
 
     @Override
