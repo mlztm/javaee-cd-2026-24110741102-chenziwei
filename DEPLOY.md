@@ -287,6 +287,15 @@ export LAB_DB_DRIVER=com.mysql.cj.jdbc.Driver
 
 4. 未登录直接访问 `/borrow/list` 应 **302 跳回登录页**，这是登录校验生效的标志。
 
+5. CSRF 防护生效验证：不带令牌直接 POST 任一写接口应返回 **403**（不会进入业务逻辑，也不会改数据）：
+
+   ```bash
+   curl -i -X POST -d "id=1&action=approve" http://localhost:8080/lab-equipment-borrowing-system/approval
+   # HTTP/1.1 403 ... 页面提示「表单校验失败：安全令牌缺失或已过期，请返回上一页刷新后重试」
+   ```
+
+   通过浏览器页面正常操作不受影响（每个 POST 表单都带隐藏字段 `csrfToken`，由 `CsrfFilter` 与会话中的令牌比对）。
+
 ---
 
 ## 7. 常见问题
