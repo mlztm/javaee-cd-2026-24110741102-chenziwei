@@ -1,0 +1,161 @@
+# 校园实验室设备借用系统
+
+《Java EE 及高级开发课程设计》个人项目仓库（一人一题）。
+
+| 项目 | 内容 |
+|---|---|
+| 选题编号 | 5C |
+| 题目名称 | 校园实验室设备借用 |
+| 学号 / 姓名 | 24110741102 / 陈自维 |
+| 技术基线 | Java EE 8（`javax.*`）+ Servlet 4.0 + JSP 2.3 / JSTL 1.2 + Tomcat 9 + JDK 8 + Maven + MySQL 8 |
+
+## 1. 项目简介
+
+面向高校实验室的设备借用登记场景：学生在线查看设备台账并提交借用申请，教师/管理员审批、确认借出并办理归还，全过程留痕可查。系统覆盖「登录 → 浏览设备 → 申请借用 → 审批 → 借出 → 归还 → 操作日志」的完整业务闭环。
+
+### 核心业务规则
+
+1. 借用开始日期不得早于当天；归还日期必须晚于开始日期，单次借用最长 30 天；借用事由不少于 5 个字。
+2. 维修中（`UNDER_REPAIR`）、已借完（`OUT_OF_STOCK`）的设备不可申请，申请数量不得超过当前可借数量。
+3. **审批通过时才扣减库存**，扣减后设备状态由可借数量派生：可借用（`AVAILABLE`）→ 库存紧张（`LOW_STOCK`）→ 已借完（`OUT_OF_STOCK`）。
+4. 同一申请只能被处理一次（SQL 带前置状态条件校验），重复审批/重复归还返回业务提示而不覆盖状态。
+5. 归还时库存加回，且不得超过总库存，状态重新派生。
+6. 学生只能查看自己的申请；审批、确认借出、归还仅限教师与管理员。
+7. 审批/归还与操作日志写入在同一数据库事务内完成；设备表使用 `version` 乐观锁防止并发超借。
+
+### 当前实现状态
+
+| 功能模块 | 状态 | 说明 |
+|---|---|---|
+| 登录 / 注销、会话管理 | 已实现 | 三角色（ADMIN / TEACHER / STUDENT），登录后换新会话防会话固定 |
+| 设备清单与关键字检索 | 已实现 | 按名称 / 类别 / 实验室搜索 |
+| 借用申请 | 已实现 | 日期、数量、事由校验，事务写入并记录日志 |
+| 审批（批准 / 驳回 / 确认借出） | 已实现 | 状态机约束 + 乐观锁扣库存 |
+| 归还入库 | 已实现 | 库存加回、状态重算、日志留痕 |
+| 借用记录查询与筛选 | 已实现 | 学生仅见本人申请，教师/管理员可见全部，可按状态筛选 |
+| 操作日志查询 | 已实现 | 申请页显示最近 6 条；`/log/list` 按动作、操作人、日期范围分页查询（管理员 / 教师） |
+| 设备台账管理 | 已实现 | `/equipment/manage`：新增、编辑（总库存不得小于占用）、送修 / 恢复可借（仅管理员） |
+| 用户管理 | 已实现 | `/user/manage`：新增账号、停用 / 启用、重置口令（仅管理员；不能停用自己或最后一个管理员） |
+| 统计报表 / 逾期提醒 / 申请撤回 / 重叠申请校验 | 规划中 | 重要或扩展项，见需求文档 FR-05、FR-14、FR-15、FR-21、FR-24 |
+| 健康检查 `/health` | 已实现 | 启动自检 + 配置来源 + 构建时间戳 + 表检查 |
+
+## 2. 技术选型摘要
+
+| 层面 | 选择 | 主要理由 |
+|---|---|---|
+| 运行环境 | JDK 8 + Tomcat 9（Servlet 4.0，`javax.*`） | 课程技术基线为 Java EE 8；Tomcat 9 是最后一代 `javax.*` 容器，避免 Jakarta EE 9 包名迁移带来的无关复杂度 |
+| 视图层 | JSP 2.3 + JSTL 1.2 + EL | 与 Servlet 容器天然集成，服务端渲染便于表单回显与权限控制，无需额外前端构建链 |
+| 控制层 | 原生 Servlet + 前端控制器基类 `BaseServlet` | 统一登录校验、编码、异常分流；不引入额外框架，结构透明，便于答辩讲清调用链 |
+| 业务层 | `service` 包（`BorrowService` / `AuthService` / `EquipmentService` / `UserService` / `LogService`） | 业务规则、权限校验与事务边界集中在 Service，DAO 只做数据访问 |
+| 持久层 | 轻量 `JdbcTemplate` + `PreparedStatement` | 课程设计规模下避免 ORM 隐式行为；SQL 全部可见可控，便于讲清索引与事务 |
+| 数据库 | MySQL 8（InnoDB，utf8mb4） | 支持事务与行锁，课程与企业均常用 |
+| 构建 / 部署 | Maven（WAR）+ Docker 多阶段镜像 + docker-compose | 一键构建、一键起整套环境；数据库参数全部外置 |
+
+完整的选型比选与架构决策见 `docs/设计/`（架构设计说明书，待随节点编写）。
+
+## 3. 目录结构
+
+```text
+.
+├── README.md                     # 本文件
+├── DEPLOY.md                     # 部署手册（手工 Tomcat / 云主机 / Docker Compose / 故障排查）
+├── AI_LOG.md                     # AI 协作记录（时间、工具、目的、提示要点、产出、采纳情况）
+├── pom.xml
+├── Dockerfile                    # 多阶段构建：maven 构建 WAR → tomcat:9.0-jdk8 运行
+├── docker-compose.yml            # MySQL 8 + 应用一键启动
+├── .env.example                  # Compose 环境变量模板
+├── conf/
+│   └── lab.properties.example    # 数据库配置模板（真实配置文件 conf/lab.properties 不入库）
+├── db/
+│   ├── 01-schema.sql             # 建库建表（lab_equipment）
+│   └── 02-data.sql               # 初始化数据（演示账号口令为 SHA-256 摘要）
+├── scripts/
+│   └── healthcheck.sh            # 部署后一键验证脚本
+├── docs/
+│   ├── 需求/                     # 选题确认单、需求规格说明书（各版本）
+│   ├── 设计/                     # 架构设计说明书、数据库设计说明书、接口清单
+│   ├── 测试/                     # 测试用例集、测试报告、缺陷与回归记录
+│   └── 答辩/                     # 答辩 PPT、演示脚本、AI 使用说明
+└── src/main/
+    ├── java/com/example/lab/
+    │   ├── model/                # 实体与枚举：Equipment、BorrowRequest、User、OperationLog、状态枚举
+    │   ├── dao/                  # JdbcTemplate、DBUtil、各实体 DAO
+    │   ├── service/              # BorrowService、AuthService、EquipmentService、UserService、LogService、PasswordDigest
+    │   ├── filter/               # EncodingFilter（统一 UTF-8）
+    │   ├── listener/             # StartupCheckListener（启动自检）
+    │   └── web/                  # BaseServlet 与各 Servlet（登录、设备、台账、用户、申请、审批、日志、健康检查）
+    ├── resources/
+    │   └── build.properties      # Maven 过滤生成构建时间戳
+    └── webapp/
+        ├── css/style.css
+        ├── index.jsp
+        └── WEB-INF/
+            ├── web.xml
+            └── views/            # login / equipment-list / equipment-manage / borrow-list / user-manage / log-list / error + nav.jspf
+```
+
+## 4. 快速开始
+
+环境要求：**JDK 8、Maven 3.8+、Tomcat 9.x（不可 10+）、MySQL 8.0**。
+
+1. 初始化数据库：
+
+```bash
+mysql -uroot -p --default-character-set=utf8mb4 < db/01-schema.sql
+mysql -uroot -p --default-character-set=utf8mb4 < db/02-data.sql
+```
+
+2. 配置数据库连接（`conf/lab.properties` 已被 `.gitignore` 排除）：
+
+```bash
+cp conf/lab.properties.example conf/lab.properties
+# 编辑 conf/lab.properties，填入真实口令
+```
+
+3. 构建 WAR：
+
+```bash
+mvn clean package
+```
+
+4. 部署到 Tomcat 9 并注入配置（推荐绝对路径）：
+
+```bash
+# Tomcat 的 bin/setenv.sh（Linux）或 bin/setenv.bat（Windows）
+-Dlab.db.config=/abs/path/to/conf/lab.properties
+```
+
+5. 启动并访问 `http://127.0.0.1:8080/lab-equipment-borrowing-system/login`，访问 `/health` 应返回 `status=UP`、`database=UP`。
+
+Docker 方式（`cp .env.example .env` 后 `docker compose up -d --build`）及完整故障排查见 [DEPLOY.md](DEPLOY.md)。
+
+### 演示账号
+
+| 用户名 | 密码 | 角色 |
+|---|---|---|
+| `student` | `123456` | 学生 |
+| `teacher` | `123456` | 教师 |
+| `admin` | `admin123` | 管理员 |
+
+> 以上为课程演示用预置账号，仅用于本地与答辩演示环境；真实部署应修改口令（见安全自查表）。
+
+## 5. 文档与过程记录
+
+| 文档 | 位置 | 对应节点 |
+|---|---|---|
+| 需求规格说明书 | `docs/需求/` | 节点二（v0.1-需求冻结） |
+| 架构设计说明书 / 数据库设计说明书 / 接口清单 | `docs/设计/` | 节点三（v0.2-架构评审） |
+| 测试用例集 / 测试报告 / 缺陷登记 | `docs/测试/` | 节点五（v0.5） |
+| 答辩 PPT / 演示脚本 / AI 使用说明 | `docs/答辩/` | 节点六（v1.0） |
+| AI 协作记录 | `AI_LOG.md` | 全程 |
+| 部署手册 | `DEPLOY.md` | 节点五、节点六 |
+
+## 6. 分支与提交规范
+
+- 分支：`main`（可运行主干，只接受验收通过的合并）← `dev`（集成分支）← `feature/xxx`（功能分支）。
+- 提交信息：`类型(范围): 说明`，类型取 `feat` / `fix` / `refactor` / `docs` / `test` / `chore`；说明写清做了什么、为什么。
+- 版本标签：`v0.1-需求冻结`、`v0.2-架构评审`、`v0.3-中期一`、`v0.5-中期二`、`v1.0-最终验收`。
+
+## 7. AI 工具使用声明
+
+本项目在开发与文档编写过程中使用了 AI 工具辅助，全部使用情况按时间顺序记录在 [AI_LOG.md](AI_LOG.md) 中，包括工具名称、用途、提示要点、产出摘要与采纳修改情况。所有 AI 产出均经本人核对、修改后提交，本人对仓库内全部代码与文档负责，并可在答辩中解释每一项设计与实现取舍。
