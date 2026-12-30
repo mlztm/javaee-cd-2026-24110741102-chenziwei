@@ -53,11 +53,27 @@ public class ReminderSchedulerListener implements ServletContextListener {
         executor.scheduleWithFixedDelay(new Runnable() {
             @Override
             public void run() {
+                // shutdownNow() 会中断工作线程：已被中断时直接跳过本轮，不再启动新的扫描
+                if (Thread.currentThread().isInterrupted()) {
+                    System.out.println("[ReminderScheduler] 线程已中断，跳过本次到期扫描");
+                    return;
+                }
                 try {
                     ReminderService.SweepResult result = new ReminderService().sweep();
                     System.out.println("[ReminderScheduler] 到期扫描完成：新标记逾期 " + result.getOverdueMarked()
                             + " 条，新生成到期前提醒 " + result.getDueSoonCreated() + " 条");
                 } catch (Throwable e) {
+                    // 中断是停止信号而不是普通失败：恢复中断标记并终止后续调度，
+                    // 避免 shutdownNow() 之后仍按周期继续跑（sweep() 未声明受检的 InterruptedException，
+                    // 中断可能以 InterruptedException 或 SQLException 伴随中断标记的形式出现，故统一在此判定）
+                    if (e instanceof InterruptedException || Thread.currentThread().isInterrupted()) {
+                        Thread.currentThread().interrupt();
+                        System.out.println("[ReminderScheduler] 到期扫描被中断，任务退出");
+                        if (executor != null) {
+                            executor.shutdown();
+                        }
+                        return;
+                    }
                     // 数据库暂不可用等异常不能杀死调度线程，等待下一个周期重试
                     System.err.println("[ReminderScheduler] 到期扫描失败，将在下个周期重试：" + e);
                 }
@@ -71,6 +87,14 @@ public class ReminderSchedulerListener implements ServletContextListener {
     public void contextDestroyed(ServletContextEvent sce) {
         if (executor != null) {
             executor.shutdownNow();
+            try {
+                if (!executor.awaitTermination(3, TimeUnit.SECONDS)) {
+                    System.out.println("[ReminderScheduler] 等待扫描线程结束超时，容器继续关闭");
+                }
+            } catch (InterruptedException e) {
+                // 容器销毁线程被中断：恢复中断标记后尽快返回
+                Thread.currentThread().interrupt();
+            }
             System.out.println("[ReminderScheduler] 已停止");
         }
     }
