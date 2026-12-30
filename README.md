@@ -78,14 +78,15 @@
 │   └── lab.properties.example    # 数据库配置模板（真实配置文件 conf/lab.properties 不入库）
 ├── db/
 │   ├── 01-schema.sql             # 建库建表（lab_equipment）
-│   └── 02-data.sql               # 初始化数据（演示账号口令为 PBKDF2 加盐摘要）
+│   ├── 02-data.sql               # 初始化数据（演示账号口令为 PBKDF2 加盐摘要）
+│   └── 03-demo-overdue.sql       # 答辩/录屏用：预置 1 条已逾期申请与未读提醒（可重复执行）
 ├── scripts/
 │   └── healthcheck.sh            # 部署后一键验证脚本
 ├── docs/
 │   ├── 需求/                     # 选题确认单、需求规格说明书（各版本）
 │   ├── 设计/                     # 架构设计说明书、数据库设计说明书、接口清单
 │   ├── 测试/                     # 测试用例集、测试报告、缺陷与回归记录、安全自查表
-│   └── 答辩/                     # 答辩 PPT、演示脚本、AI 使用说明
+│   └── 答辩/                     # 答辩 PPT、演示脚本、问答手册、AI 使用说明
 └── src/main/
     ├── java/com/example/lab/
     │   ├── model/                # 实体与枚举：Equipment、BorrowRequest、User、OperationLog、状态枚举
@@ -114,6 +115,8 @@
 mysql -uroot -p --default-character-set=utf8mb4 < db/01-schema.sql
 mysql -uroot -p --default-character-set=utf8mb4 < db/02-data.sql
 ```
+
+> 答辩/录屏演示：如需打开网站即看到一条逾期记录，再执行 `mysql -uroot -p --default-character-set=utf8mb4 < db/03-demo-overdue.sql`（仅演示预置，不属于测试基线）。
 
 2. 配置数据库连接（`conf/lab.properties` 已被 `.gitignore` 排除）：
 
@@ -178,7 +181,7 @@ Docker 方式（`cp .env.example .env` 后 `docker compose up -d --build`）及�
 | 需求规格说明书 | `docs/需求/` | 节点二（v0.1-需求冻结） |
 | 架构设计说明书 / 数据库设计说明书 / 接口清单 | `docs/设计/` | 节点三（v0.2-架构评审） |
 | 测试用例集 / 测试报告 / 缺陷与回归记录 / 安全自查表 | `docs/测试/` | 节点五（v0.5，2026-12-28 交付） |
-| 答辩 PPT / 演示脚本 / AI 使用说明 | `docs/答辩/` | 节点六（v1.0） |
+| 答辩 PPT（22 页）/ 演示脚本 / 问答手册 / AI 使用说明 | `docs/答辩/` | 节点六（v1.0） |
 | AI 协作记录 | `AI_LOG.md` | 全程 |
 | 部署手册 | `DEPLOY.md` | 节点五、节点六 |
 
@@ -189,7 +192,7 @@ Docker 方式（`cp .env.example .env` 后 `docker compose up -d --build`）及�
 - 类型区分：功能/缺陷修复用 `feat(范围)` / `fix(范围)`（如 `feat(borrow): 实现申请撤回（FR-14、BR-05）`），文档同步用 `docs(范围)`（如 `docs(design): …`），测试文档用 `docs(test): …`；禁止 `fix bug`、`update`、`修改` 等模糊描述。
 - 关联编号：涉及功能或业务规则的提交在说明中注明需求/规则编号（如 `FR-21`、`BR-07`、`TD-06`），缺陷修复注明 `BUG-xx`，便于与需求、测试用例和缺陷记录互相追溯。
 - 大小限制：单次提交 ≤ 400 行、≤ 15 个文件；大改动拆分为可独立构建的小提交。
-- 版本标签：`v0.1-需求冻结`、`v0.2-架构评审`、`v0.3-中期一`、`v0.5-中期二`、`v1.0-最终验收`。
+- 版本标签：`v0.1`（需求冻结）、`v0.2`（架构评审通过）、`v0.3`（中期一）、`v0.5`（中期二）、`v1.0`（答辩版本）。
 
 ## 7. AI 工具使用声明
 
